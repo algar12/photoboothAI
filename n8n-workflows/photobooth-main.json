@@ -1,0 +1,815 @@
+{
+  "name": "AI Photobooth - Full n8n Pipeline (No Local AI Server)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "photobooth-trigger",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "📸 Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        300
+      ],
+      "webhookId": "photobooth-main-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst body = $node['📸 Webhook Trigger'].json.body || {};\nconst newFile = $('☁️ Upload ke Drive INPUT').item.json;\n\n// Validasi field wajib\nconst required = ['fileName', 'event'];\nfor (const field of required) {\n  if (!body[field]) throw new Error(`Missing required field: ${field}`);\n}\n\nconst fileId = newFile.id;\nconst directUrl = `https://drive.google.com/uc?export=download&id=${fileId}`;\nconst viewUrl   = `https://drive.google.com/uc?export=view&id=${fileId}`;\n\nconst processingId = `proc_${Date.now()}_${Math.random().toString(36).substr(2,8)}`;\n\n// Parse metadata yang di stringify dari multipart form\nlet metadata = body.metadata;\nif (typeof metadata === 'string') {\n  try { metadata = JSON.parse(metadata); } catch(e){}\n}\n\nreturn [{\n  json: {\n    ...body,\n    metadata,\n    fileId,\n    processingId,\n    directUrl,\n    viewUrl,\n    receivedAt: new Date().toISOString(),\n    status: 'received'\n  }\n}];\n"
+      },
+      "id": "validate-payload",
+      "name": "✅ Validasi & Enrich Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'accepted', processingId: $json.processingId, message: 'Photo diterima, sedang diproses AI...' }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "webhook-response",
+      "name": "⚡ Balas 202 Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        900,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Siapkan URL gambar untuk dikirim ke Replicate API ────────────────\n//\n// Replicate membutuhkan URL gambar yang bisa diakses publik.\n// Google Drive public share URL bekerja langsung sebagai input.\n//\n// Format URL Drive public:\n//   https://drive.google.com/uc?export=download&id={fileId}\n//\n// Konfigurasi model AI:\n//   GFPGAN v1.4 - Face Restoration & Enhancement (terbaik untuk foto orang)\n//   Model version: 9283608cc6b7be6b65a8e44983db012355fde4132009bf99d976b2f0896856a3\n//\n// ── Alternatif model Replicate lain (OPSIONAL) ────────────────────────\n//   Real-ESRGAN (upscale 4x):\n//     nightmareai/real-esrgan:42fed1c4974146d4d2414e2be2c5277c7fcf05fcc3a73abf41610695738c1d7b\n//   CodeFormer (face restoration):\n//     sczhou/codeformer:7de2ea26c616d5bf2245ad0d5e24f0ff9a6204578a5c876db53142edd9d2cd56\n//\n// ── Alternatif API lain (bukan Replicate) ────────────────────────────\n//   DeepAI (synchronous, murah):\n//     URL: https://api.deepai.org/api/image-editor\n//     Header: api-key: YOUR_DEEPAI_KEY\n//   ClipDrop (background removal, Stability AI):\n//     URL: https://clipdrop-api.co/portrait-surface-blur/v1\n\nconst payload = $input.first().json;\n\nreturn [{\n  json: {\n    ...payload,\n    replicateInput: {\n      img: payload.directUrl,\n      version: 'v1.4',\n      scale: 2,            // 2x upscale setelah enhancement\n      face_enhance: true   // aktifkan face enhancement\n    },\n    replicateModel: '9283608cc6b7be6b65a8e44983db012355fde4132009bf99d976b2f0896856a3'\n  }\n}];"
+      },
+      "id": "prepare-ai-input",
+      "name": "🔧 Siapkan Input AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.replicate.com/v1/predictions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Token {{ $env.REPLICATE_API_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ version: $json.replicateModel, input: $json.replicateInput }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "start-ai-prediction",
+      "name": "🤖 Mulai Prediksi AI (Replicate)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simpan prediction ID dari Replicate + validasi response\nconst response = $input.first().json;\nconst payload = $('🔧 Siapkan Input AI').item.json;\n\nif (!response.id) {\n  throw new Error(`Replicate API gagal: ${JSON.stringify(response)}`);\n}\n\nconsole.log(JSON.stringify({\n  event: 'ai_prediction_started',\n  predictionId: response.id,\n  processingId: payload.processingId,\n  fileName: payload.fileName,\n  status: response.status,\n  startedAt: new Date().toISOString()\n}));\n\nreturn [{\n  json: {\n    ...payload,\n    predictionId: response.id,\n    predictionStatus: response.status,\n    predictionStartedAt: response.created_at\n  }\n}];"
+      },
+      "id": "save-prediction-id",
+      "name": "💾 Simpan Prediction ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "wait-30s",
+      "name": "⏳ Tunggu 30 Detik",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        380
+      ],
+      "webhookId": "wait-30s-hook"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.replicate.com/v1/predictions/{{ $json.predictionId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Token {{ $env.REPLICATE_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "poll-result-1",
+      "name": "🔍 Cek Status AI (Poll 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1780,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false
+          },
+          "conditions": [
+            {
+              "id": "check-succeeded",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "succeeded",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "check-complete-1",
+      "name": "✅ Selesai? (Cek 1)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false
+          },
+          "conditions": [
+            {
+              "id": "check-failed",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "failed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "check-failed-1",
+      "name": "❌ Gagal? (Cek 1)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "id": "wait-20s",
+      "name": "⏳ Tunggu 20 Detik Lagi",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2220,
+        360
+      ],
+      "webhookId": "wait-20s-hook"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.replicate.com/v1/predictions/{{ $('💾 Simpan Prediction ID').item.json.predictionId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Token {{ $env.REPLICATE_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "poll-result-2",
+      "name": "🔍 Cek Status AI (Poll 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2440,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false
+          },
+          "conditions": [
+            {
+              "id": "check-succeeded-2",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "succeeded",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "check-complete-2",
+      "name": "✅ Selesai? (Cek 2)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gabungkan data dari poll dengan payload asli\n// Output Replicate bisa berupa string URL atau array URL\nconst pollData = $input.first().json;\nconst originalPayload = $('💾 Simpan Prediction ID').item.json;\n\nlet outputUrl = pollData.output;\nif (Array.isArray(outputUrl)) outputUrl = outputUrl[0]; // ambil URL pertama jika array\n\nif (!outputUrl) {\n  throw new Error(`Tidak ada output dari Replicate. Status: ${pollData.status}`);\n}\n\nconsole.log(JSON.stringify({\n  event: 'ai_prediction_complete',\n  predictionId: pollData.id,\n  processingId: originalPayload.processingId,\n  outputUrl,\n  durationMs: pollData.metrics?.predict_time ? pollData.metrics.predict_time * 1000 : null\n}));\n\nreturn [{\n  json: {\n    ...originalPayload,\n    aiOutputUrl: outputUrl,\n    aiMetrics: pollData.metrics || {},\n    predictionStatus: 'succeeded'\n  }\n}];"
+      },
+      "id": "extract-output-url",
+      "name": "🔗 Ambil URL Hasil AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.aiOutputUrl }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "download-ai-output",
+      "name": "⬇️ Download Hasil AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "name": "={{ $('🔗 Ambil URL Hasil AI').item.json.fileName.replace(/\\.(jpg|jpeg|png)$/i, '_ai_enhanced.$1') }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_PROCESSED_FOLDER_ID }}",
+          "mode": "id"
+        },
+        "binaryData": true,
+        "inputDataFieldName": "data",
+        "options": {
+          "simplifyOutput": true
+        }
+      },
+      "id": "upload-processed",
+      "name": "☁️ Upload ke Drive PROCESSED",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        3320,
+        300
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-creds",
+          "name": "Google Drive OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DASHBOARD_API_URL }}/api/photos/complete",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.DASHBOARD_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  processingId: $('🔗 Ambil URL Hasil AI').item.json.processingId,\n  originalFileId: $('🔗 Ambil URL Hasil AI').item.json.fileId,\n  processedFileId: $json.id,\n  fileName: $json.name,\n  webViewLink: $json.webViewLink,\n  directUrl: 'https://drive.google.com/uc?export=view&id=' + $json.id,\n  status: 'completed',\n  event: $('🔗 Ambil URL Hasil AI').item.json.metadata?.eventName || 'photobooth',\n  completedAt: new Date().toISOString(),\n  aiEngine: 'replicate-gfpgan'\n}) }}"
+      },
+      "id": "notify-dashboard",
+      "name": "📊 Notif Dashboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=✅ *Foto Selesai Diproses!*\n\n📁 File: `{{ $('🔗 Ambil URL Hasil AI').item.json.fileName }}`\n🎉 Event: {{ $('🔗 Ambil URL Hasil AI').item.json.metadata?.eventName || 'photobooth' }}\n🤖 AI: GFPGAN Face Enhancement\n🔗 [Lihat Foto]({{ $('☁️ Upload ke Drive PROCESSED').item.json.webViewLink }})\n🕐 {{ new Date().toLocaleString('id-ID') }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-success",
+      "name": "📱 Telegram Sukses",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3760,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-bot-creds",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log sukses ke console n8n\nconst data = $('🔗 Ambil URL Hasil AI').item.json;\nconst drive = $('☁️ Upload ke Drive PROCESSED').item.json;\nconsole.log(JSON.stringify({\n  level: 'info',\n  event: 'pipeline_complete',\n  processingId: data.processingId,\n  fileName: data.fileName,\n  driveId: drive.id,\n  aiEngine: 'replicate-gfpgan',\n  completedAt: new Date().toISOString()\n}));\nreturn $input.all();"
+      },
+      "id": "log-success",
+      "name": "📝 Log Sukses",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3760,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handler untuk semua error (Replicate failed / timeout / dll)\nconst errNode = $input.first().json;\nconst payload = $('💾 Simpan Prediction ID').item.json || {};\n\nconst errMsg = errNode.error || errNode.detail || JSON.stringify(errNode);\nconsole.error(JSON.stringify({\n  level: 'error',\n  event: 'pipeline_failed',\n  processingId: payload.processingId,\n  fileName: payload.fileName,\n  predictionId: payload.predictionId,\n  error: errMsg,\n  failedAt: new Date().toISOString()\n}));\n\nreturn [{\n  json: {\n    ...payload,\n    status: 'failed',\n    error: errMsg,\n    failedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "handle-error",
+      "name": "🔴 Handle Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        580
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DASHBOARD_API_URL }}/api/photos/error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.DASHBOARD_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "notify-error-dashboard",
+      "name": "📊 Notif Error ke Dashboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3100,
+        580
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=❌ *AI Photobooth Error*\n\n📁 File: `{{ $json.fileName || 'unknown' }}`\n🔴 Error: {{ $json.error }}\n⏰ Waktu: {{ $json.failedAt }}\n🆔 ID: `{{ $json.processingId }}`",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-error",
+      "name": "📱 Telegram Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3320,
+        580
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-bot-creds",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "name": "={{ $node['📸 Webhook Trigger'].json.body.fileName }}",
+        "driveId": {
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "value": "={{ $env.GOOGLE_DRIVE_INPUT_FOLDER_ID }}",
+          "mode": "id"
+        },
+        "binaryData": true,
+        "inputDataFieldName": "data",
+        "options": {
+          "simplifyOutput": true
+        }
+      },
+      "id": "upload-input",
+      "name": "☁️ Upload ke Drive INPUT",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        280,
+        200
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-creds",
+          "name": "Google Drive OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "share",
+        "fileId": {
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "role": "reader",
+        "type": "anyone"
+      },
+      "id": "share-input",
+      "name": "🌐 Share File Public",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        480,
+        200
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-creds",
+          "name": "Google Drive OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "✅ Validasi & Enrich Payload": {
+      "main": [
+        [
+          {
+            "node": "⚡ Balas 202 Accepted",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "🔧 Siapkan Input AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔧 Siapkan Input AI": {
+      "main": [
+        [
+          {
+            "node": "🤖 Mulai Prediksi AI (Replicate)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🤖 Mulai Prediksi AI (Replicate)": {
+      "main": [
+        [
+          {
+            "node": "💾 Simpan Prediction ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "💾 Simpan Prediction ID": {
+      "main": [
+        [
+          {
+            "node": "⏳ Tunggu 30 Detik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⏳ Tunggu 30 Detik": {
+      "main": [
+        [
+          {
+            "node": "🔍 Cek Status AI (Poll 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔍 Cek Status AI (Poll 1)": {
+      "main": [
+        [
+          {
+            "node": "✅ Selesai? (Cek 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "✅ Selesai? (Cek 1)": {
+      "main": [
+        [
+          {
+            "node": "🔗 Ambil URL Hasil AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "❌ Gagal? (Cek 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "❌ Gagal? (Cek 1)": {
+      "main": [
+        [
+          {
+            "node": "🔴 Handle Error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "⏳ Tunggu 20 Detik Lagi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⏳ Tunggu 20 Detik Lagi": {
+      "main": [
+        [
+          {
+            "node": "🔍 Cek Status AI (Poll 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔍 Cek Status AI (Poll 2)": {
+      "main": [
+        [
+          {
+            "node": "✅ Selesai? (Cek 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "✅ Selesai? (Cek 2)": {
+      "main": [
+        [
+          {
+            "node": "🔗 Ambil URL Hasil AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "🔴 Handle Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔗 Ambil URL Hasil AI": {
+      "main": [
+        [
+          {
+            "node": "⬇️ Download Hasil AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⬇️ Download Hasil AI": {
+      "main": [
+        [
+          {
+            "node": "☁️ Upload ke Drive PROCESSED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "☁️ Upload ke Drive PROCESSED": {
+      "main": [
+        [
+          {
+            "node": "📊 Notif Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📊 Notif Dashboard": {
+      "main": [
+        [
+          {
+            "node": "📱 Telegram Sukses",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "📝 Log Sukses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔴 Handle Error": {
+      "main": [
+        [
+          {
+            "node": "📊 Notif Error ke Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📊 Notif Error ke Dashboard": {
+      "main": [
+        [
+          {
+            "node": "📱 Telegram Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📸 Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "☁️ Upload ke Drive INPUT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "☁️ Upload ke Drive INPUT": {
+      "main": [
+        [
+          {
+            "node": "🌐 Share File Public",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🌐 Share File Public": {
+      "main": [
+        [
+          {
+            "node": "✅ Validasi & Enrich Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "tags": [
+    {
+      "name": "photobooth"
+    },
+    {
+      "name": "production"
+    },
+    {
+      "name": "n8n-only"
+    }
+  ],
+  "version": 2
+}

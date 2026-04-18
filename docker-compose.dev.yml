@@ -1,0 +1,36 @@
+# Development Override
+# Digunakan bersamaan: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+version: '3.9'
+
+services:
+  camera-agent:
+    build:
+      args:
+        NODE_ENV: development
+    environment:
+      - LOG_LEVEL=debug
+    volumes:
+      - ./camera-agent:/app:rw          # Hot reload: mount source code
+      - /app/node_modules               # Jangan overwrite node_modules container
+
+  web-dashboard:
+    build:
+      args:
+        NODE_ENV: development
+    environment:
+      - LOG_LEVEL=debug
+      - LOG_FORMAT=pretty
+    ports:
+      - "3000:3000"                     # Expose langsung tanpa Nginx
+    volumes:
+      - ./web-dashboard:/app:rw
+      - /app/node_modules
+
+  n8n:
+    ports:
+      - "5678:5678"                     # Expose langsung untuk dev
+
+  # Nginx tidak dipakai di development
+  nginx:
+    profiles: ["production-only"]       # Tidak dijalankan di dev mode

@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AI Photobooth Dashboard — monitoring real-time pipeline foto AI" />
+  <meta name="theme-color" content="#0f1117" />
+
+  <title>AI Photobooth Dashboard</title>
+
+  <!-- Favicon inline SVG -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📷</text></svg>" />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Design Tokens ─────────────────────────────────────────── */
+    :root {
+      --bg:          #0f1117;
+      --bg-card:     rgba(255,255,255,0.04);
+      --bg-card-h:   rgba(255,255,255,0.07);
+      --bg-glass:    rgba(255,255,255,0.05);
+      --border:      rgba(255,255,255,0.08);
+      --border-h:    rgba(255,255,255,0.16);
+
+      --text:        #f1f5f9;
+      --text-muted:  #94a3b8;
+      --text-faint:  #475569;
+
+      --indigo:      #6366f1;
+      --purple:      #a855f7;
+      --green:       #10b981;
+      --amber:       #f59e0b;
+      --red:         #f43f5e;
+      --cyan:        #06b6d4;
+      --blue:        #3b82f6;
+
+      --radius:      12px;
+      --radius-lg:   20px;
+      --shadow:      0 8px 32px rgba(0,0,0,0.4);
+      --shadow-lg:   0 20px 60px rgba(0,0,0,0.6);
+      --font:        'Inter', system-ui, sans-serif;
+      --font-mono:   'JetBrains Mono', monospace;
+    }
+
+    /* ── Reset ─────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+    img { display: block; max-width: 100%; }
+    button { cursor: pointer; border: none; background: none; font-family: inherit; }
+    a { color: inherit; }
+    code { font-family: var(--font-mono); font-size: 0.8em; }
+
+    /* ── Layout ─────────────────────────────────────────────────── */
+    .container { max-width: 1400px; margin: 0 auto; padding: 0 24px; }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    .header {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(15,17,23,0.85);
+      backdrop-filter: blur(20px) saturate(1.5);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; padding: 14px 0;
+    }
+    .header-brand {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .header-logo { font-size: 1.5rem; }
+    .header-title {
+      font-size: 1rem; font-weight: 700;
+      background: linear-gradient(135deg, #6366f1, #a855f7, #ec4899);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.02em;
+    }
+    .header-subtitle { font-size: 0.7rem; color: var(--text-muted); }
+    .header-actions { display: flex; align-items: center; gap: 12px; }
+
+    /* ── Connection Status ──────────────────────────────────────── */
+    .conn-status {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 0.72rem; color: var(--text-muted);
+      background: var(--bg-card); border: 1px solid var(--border);
+      padding: 4px 10px; border-radius: 999px;
+    }
+    .conn-dot {
+      width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+    }
+    .conn-pulse {
+      animation: pulse 2s cubic-bezier(0.4,0,0.6,1) infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+
+    /* ── Stats Bar ──────────────────────────────────────────────── */
+    .stats-section { padding: 28px 0 8px; }
+    #stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+    }
+    .stat-card {
+      position: relative; overflow: hidden;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .stat-card:hover { transform: translateY(-2px); border-color: var(--border-h); }
+    .stat-label { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+    .stat-value { font-size: 2rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1; margin-bottom: 4px; }
+    .stat-sub   { font-size: 0.7rem; color: var(--text-faint); }
+    .stat-icon  { position: absolute; right: 14px; top: 14px; font-size: 1.4rem; opacity: 0.25; }
+
+    .stat-card.green  .stat-value { color: var(--green); }
+    .stat-card.amber  .stat-value { color: var(--amber); }
+    .stat-card.red    .stat-value { color: var(--red); }
+    .stat-card.purple .stat-value { color: var(--purple); }
+    .stat-card.cyan   .stat-value { color: var(--cyan); }
+
+    /* ── Toolbar (filter + search) ──────────────────────────────── */
+    .toolbar {
+      display: flex; align-items: center; gap: 12px;
+      padding: 20px 0 10px; flex-wrap: wrap;
+    }
+    .filter-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter-btn {
+      display: flex; align-items: center; gap: 6px;
+      padding: 7px 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 0.78rem; color: var(--text-muted);
+      transition: all 0.2s;
+    }
+    .filter-btn:hover { border-color: var(--border-h); color: var(--text); }
+    .filter-btn.active {
+      background: rgba(99,102,241,0.15);
+      border-color: var(--indigo);
+      color: var(--text);
+    }
+    .filter-badge {
+      background: rgba(99,102,241,0.3); color: var(--indigo);
+      font-size: 0.65rem; font-weight: 600; padding: 1px 6px;
+      border-radius: 999px; min-width: 18px; text-align: center;
+    }
+    .search-wrap { margin-left: auto; }
+    #search-query {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 7px 14px;
+      color: var(--text); font-family: var(--font); font-size: 0.82rem;
+      width: 200px; outline: none;
+      transition: border-color 0.2s;
+    }
+    #search-query:focus { border-color: var(--indigo); }
+    #search-query::placeholder { color: var(--text-faint); }
+
+    /* ── Main Layout ────────────────────────────────────────────── */
+    .main-layout {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 20px;
+      padding-bottom: 60px;
+    }
+    @media (max-width: 1024px) {
+      .main-layout { grid-template-columns: 1fr; }
+    }
+
+    /* ── Gallery ────────────────────────────────────────────────── */
+    .gallery-section {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+    }
+    .section-title {
+      font-size: 0.8rem; font-weight: 600;
+      color: var(--text-muted); text-transform: uppercase;
+      letter-spacing: 0.08em; margin-bottom: 16px;
+    }
+    #gallery { min-height: 300px; }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 14px;
+    }
+    .gallery-empty {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 12px;
+      padding: 60px 20px; color: var(--text-muted);
+      text-align: center;
+    }
+    .gallery-empty.hidden { display: none; }
+    .empty-icon { font-size: 3rem; }
+    .gallery-empty h3 { font-size: 1rem; color: var(--text); }
+    .gallery-empty p  { font-size: 0.82rem; max-width: 280px; }
+
+    /* ── Photo Card ─────────────────────────────────────────────── */
+    .photo-card {
+      position: relative; overflow: hidden;
+      background: var(--bg-glass);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+      aspect-ratio: 3/4;
+      display: flex; flex-direction: column;
+    }
+    .photo-card:hover {
+      transform: scale(1.02);
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 2px rgba(99,102,241,0.2), var(--shadow);
+    }
+    .photo-card--new {
+      border-color: var(--green);
+      animation: cardAppear 0.4s ease-out;
+    }
+    @keyframes cardAppear {
+      from { opacity: 0; transform: scale(0.9); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    .photo-status-dot {
+      position: absolute; top: 8px; left: 8px;
+      width: 8px; height: 8px; border-radius: 50%;
+      box-shadow: 0 0 8px currentColor;
+    }
+    .photo-badge-new {
+      position: absolute; top: 8px; right: 8px;
+      background: var(--green); color: #000;
+      font-size: 0.55rem; font-weight: 700;
+      padding: 2px 6px; border-radius: 999px; letter-spacing: 0.05em;
+    }
+    .photo-thumb {
+      width: 100%; flex: 1;
+      object-fit: cover; min-height: 0;
+      background: rgba(99,102,241,0.05);
+    }
+    .photo-info {
+      padding: 8px 10px;
+      background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
+      position: absolute; bottom: 0; left: 0; right: 0;
+    }
+    .photo-name  { font-size: 0.68rem; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .photo-meta  { display: flex; justify-content: space-between; margin-top: 2px; }
+    .photo-time  { font-size: 0.6rem; color: var(--text-muted); }
+    .photo-status-label { font-size: 0.6rem; color: var(--text-muted); }
+
+    /* ── Lightbox ───────────────────────────────────────────────── */
+    .lightbox {
+      position: fixed; inset: 0; z-index: 1000;
+      display: none; align-items: center; justify-content: center;
+    }
+    .lightbox.open { display: flex; animation: fadeIn 0.2s; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .lightbox-backdrop {
+      position: absolute; inset: 0;
+      background: rgba(0,0,0,0.8);
+      backdrop-filter: blur(12px);
+    }
+    .lightbox-panel {
+      position: relative; z-index: 1;
+      background: rgba(20,22,30,0.99);
+      border: 1px solid var(--border-h);
+      border-radius: var(--radius-lg);
+      max-width: 720px; width: calc(100% - 40px); max-height: 90vh;
+      display: flex; flex-direction: column;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+    .lightbox-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+    }
+    .lightbox-title { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+    .lightbox-close {
+      color: var(--text-muted); font-size: 1.1rem;
+      background: var(--bg-card); border: 1px solid var(--border);
+      width: 28px; height: 28px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s;
+    }
+    .lightbox-close:hover { color: var(--text); border-color: var(--border-h); }
+    .lightbox-body { display: flex; gap: 0; overflow: auto; flex: 1; }
+    .lightbox-img-wrap {
+      flex: 1; min-height: 300px; position: relative;
+      background: rgba(0,0,0,0.3);
+    }
+    #lb-img { width: 100%; height: 100%; object-fit: contain; }
+    .lightbox-img-loading {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 2rem; color: var(--text-muted);
+    }
+    .lightbox-meta {
+      width: 240px; flex-shrink: 0;
+      padding: 20px; border-left: 1px solid var(--border);
+      overflow-y: auto;
+    }
+    .meta-row    { display: flex; flex-direction: column; margin-bottom: 14px; }
+    .meta-key    { font-size: 0.66rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2px; }
+    .meta-val    { font-size: 0.8rem; color: var(--text); word-break: break-all; }
+    .error-text  { color: var(--red); font-size: 0.75rem; }
+    .lightbox-footer { padding: 14px 20px; border-top: 1px solid var(--border); }
+    .btn-outline {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 16px; border-radius: var(--radius);
+      border: 1px solid var(--border); color: var(--text-muted);
+      font-size: 0.78rem; transition: all 0.2s;
+      text-decoration: none;
+    }
+    .btn-outline:hover { border-color: var(--indigo); color: var(--text); }
+
+    @media (max-width: 640px) {
+      .lightbox-meta { display: none; }
+    }
+
+    /* ── Activity Feed ──────────────────────────────────────────── */
+    .activity-section {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      display: flex; flex-direction: column;
+      max-height: calc(100vh - 120px);
+      position: sticky; top: 80px;
+    }
+    #activity-feed { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+    .activity-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .activity-title { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .activity-follow-label { display: flex; align-items: center; gap: 5px; font-size: 0.7rem; color: var(--text-faint); cursor: pointer; }
+    .activity-list { overflow-y: auto; flex: 1; padding: 8px 0; }
+    .activity-empty { padding: 24px; text-align: center; color: var(--text-faint); font-size: 0.78rem; }
+    .activity-item {
+      display: flex; align-items: flex-start; gap: 8px;
+      padding: 8px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.03);
+      transition: background 0.15s;
+    }
+    .activity-item:hover { background: var(--bg-card); }
+    .activity-icon { font-size: 0.9rem; flex-shrink: 0; margin-top: 1px; }
+    .activity-msg  { flex: 1; font-size: 0.76rem; color: var(--text); word-break: break-word; }
+    .activity-time { font-size: 0.65rem; color: var(--text-faint); flex-shrink: 0; margin-top: 2px; white-space: nowrap; }
+
+    /* ── Footer ─────────────────────────────────────────────────── */
+    .footer {
+      text-align: center; padding: 24px 0;
+      font-size: 0.72rem; color: var(--text-faint);
+      border-top: 1px solid var(--border); margin-top: 20px;
+    }
+    .footer a { color: var(--indigo); text-decoration: none; }
+
+    /* ── Scrollbar ──────────────────────────────────────────────── */
+    ::-webkit-scrollbar       { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--border-h); }
+  </style>
+</head>
+<body>
+
+  <!-- ── Header ─────────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="container">
+      <div class="header-inner">
+        <div class="header-brand">
+          <span class="header-logo">📷</span>
+          <div>
+            <div class="header-title">AI Photobooth</div>
+            <div class="header-subtitle">Powered by Replicate GFPGAN + n8n</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <!-- ConnectionStatus target -->
+          <div id="conn-status" class="conn-status" aria-live="polite">
+            <span class="conn-dot" style="background:#f43f5e"></span>
+            <span class="conn-text">Menghubungkan...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+
+      <!-- ── Stats Bar ─────────────────────────────────────────── -->
+      <section class="stats-section" aria-label="Statistik sistem">
+        <div id="stats-bar" role="list" aria-label="Statistik foto">
+          <!-- Diisi oleh StatsBar component -->
+          <div class="stat-card purple">
+            <div class="stat-label">Total Foto</div>
+            <div class="stat-value" id="stat-total">0</div>
+            <div class="stat-sub">&nbsp;</div>
+            <span class="stat-icon">📷</span>
+          </div>
+          <div class="stat-card green">
+            <div class="stat-label">Selesai</div>
+            <div class="stat-value" id="stat-completed">0</div>
+            <div class="stat-sub"><span id="stat-success-rate">100% sukses</span></div>
+            <span class="stat-icon">✅</span>
+          </div>
+          <div class="stat-card amber">
+            <div class="stat-label">Diproses</div>
+            <div class="stat-value" id="stat-processing">0</div>
+            <div class="stat-sub">dalam antrian</div>
+            <span class="stat-icon">⚙️</span>
+          </div>
+          <div class="stat-card red">
+            <div class="stat-label">Gagal</div>
+            <div class="stat-value" id="stat-failed">0</div>
+            <div class="stat-sub">perlu perhatian</div>
+            <span class="stat-icon">❌</span>
+          </div>
+          <div class="stat-card cyan">
+            <div class="stat-label">Rata-rata</div>
+            <div class="stat-value" id="stat-avg-time">—</div>
+            <div class="stat-sub">waktu proses</div>
+            <span class="stat-icon">⚡</span>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Jam Ini</div>
+            <div class="stat-value" id="stat-last-hour">0</div>
+            <div class="stat-sub">foto diproses</div>
+            <span class="stat-icon">🕐</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Toolbar ──────────────────────────────────────────── -->
+      <div class="toolbar" role="toolbar" aria-label="Filter foto">
+        <div class="filter-group" role="group" aria-label="Filter berdasarkan status">
+          <button class="filter-btn active" data-filter="all" aria-pressed="true">
+            Semua <span class="filter-badge">0</span>
+          </button>
+          <button class="filter-btn" data-filter="completed" aria-pressed="false">
+            ✅ Selesai <span class="filter-badge">0</span>
+          </button>
+          <button class="filter-btn" data-filter="processing" aria-pressed="false">
+            ⚙️ Proses <span class="filter-badge">0</span>
+          </button>
+          <button class="filter-btn" data-filter="failed" aria-pressed="false">
+            ❌ Gagal <span class="filter-badge">0</span>
+          </button>
+        </div>
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="search-query"
+            placeholder="🔍 Cari nama file atau event..."
+            aria-label="Cari foto"
+            autocomplete="off"
+          />
+        </div>
+      </div>
+
+      <!-- ── Main Content ─────────────────────────────────────── -->
+      <div class="main-layout">
+
+        <!-- Gallery -->
+        <section class="gallery-section" aria-label="Galeri foto">
+          <p class="section-title">🖼️ Galeri Foto</p>
+          <div id="gallery">
+            <!-- Diisi oleh Gallery component -->
+          </div>
+        </section>
+
+        <!-- Activity Feed -->
+        <aside class="activity-section" aria-label="Log aktivitas">
+          <div id="activity-feed">
+            <!-- Diisi oleh ActivityFeed component -->
+          </div>
+        </aside>
+
+      </div><!-- /.main-layout -->
+    </div><!-- /.container -->
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      AI Photobooth Dashboard &mdash; Pipeline: Camera Agent → Google Drive →
+      <a href="#" onclick="return false">n8n + Replicate GFPGAN</a>
+      → Dashboard
+    </div>
+  </footer>
+
+  <!--
+    ES Module entry point.
+    Browser langsung baca file src/ tanpa build step.
+    Untuk production dengan bundler: ganti dengan output bundled JS.
+  -->
+  <script type="module" src="../src/main.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "name": "photobooth-camera-agent",
+  "version": "1.0.0",
+  "description": "AI Photobooth Camera Agent - captures photos and uploads to Google Drive",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "test": "jest"
+  },
+  "dependencies": {
+    "axios": "^1.6.2",
+    "chalk": "^5.3.0",
+    "chokidar": "^3.5.3",
+    "dotenv": "^16.3.1",
+    "form-data": "^4.0.0",
+    "googleapis": "^128.0.0",
+    "mime-types": "^2.1.35",
+    "node-cron": "^3.0.3",
+    "p-queue": "^8.0.1",
+    "sharp": "^0.33.1",
+    "uuid": "^9.0.0",
+    "winston": "^3.11.0",
+    "winston-daily-rotate-file": "^5.0.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "nodemon": "^3.0.2"
+  }
+}
