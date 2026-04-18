@@ -26,9 +26,9 @@ graph TD
 
     %% Relasi dan Alur Aliran Data
     Camera -->|1. Simpan foto .jpg| DirCaptures
-    DirCaptures -.->|Pemantauan file (Watcher)| Agent
+    DirCaptures -->|Pemantauan file| Agent
     
-    Agent <-->|Queue Management| Redis
+    Agent -->|Queue Management| Redis
     Agent -->|2. Upload Foto Asli| GDriveInput
     Agent -->|3. Trigger Webhook| N8n
     
@@ -39,7 +39,7 @@ graph TD
     N8n -->|8. Push API Update Status| Nginx
     
     Nginx --> Dashboard
-    UserBrowser <-->|WebSocket Real-time| Nginx
+    UserBrowser -->|WebSocket Real-time| Nginx
 ```
 
 ---
@@ -118,9 +118,9 @@ graph LR
     Agent -->|Watch| VolCaptures
     Dashboard -->|Read/Write| VolDB
     
-    Agent -.->|Koneksi| Redis
-    Agent -.->|Koneksi| Dashboard
-    n8n -.->|Koneksi| Redis
+    Agent -->|Koneksi| Redis
+    Agent -->|Koneksi| Dashboard
+    n8n -->|Koneksi| Redis
 ```
 
 ---
