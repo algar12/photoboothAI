@@ -6,40 +6,47 @@ Dokumen ini berisi representasi visual dari arsitektur sistem, alur pemrosesan, 
 Diagram ini menunjukkan komponen utama dalam sistem dan bagaimana mereka saling berkomunikasi.
 
 ```mermaid
-graph TD
+flowchart LR
     %% Entitas Eksternal
     Camera["📷 Kamera/DSLR\n(Menyimpan foto)"]
-    GDriveInput["☁️ Google Drive\n(Folder INPUT)"]
-    GDriveProcessed["☁️ Google Drive\n(Folder PROCESSED)"]
-    Replicate["🤖 Replicate AI API\n(GFPGAN Model)"]
     UserBrowser["🌐 Browser Pengguna\n(Lihat Galeri)"]
+
+    %% Subgraph layanan internet
+    subgraph Cloud ["☁️ Cloud Services"]
+        direction TB
+        GDriveInput["📁 Google Drive\n(Folder INPUT)"]
+        Replicate["🤖 Replicate AI API\n(GFPGAN Model)"]
+        GDriveProcessed["📁 Google Drive\n(Folder PROCESSED)"]
+    end
 
     %% Internal Sistem (Server)
     subgraph Local_Server ["📍 Local/VPS Server (Docker)"]
-        DirCaptures["📁 /captures (Local Dir)"]
+        direction TB
+        DirCaptures["📁 /captures\n(Local Dir)"]
         Agent["📦 Camera Agent\n(Node.js)"]
+        Redis["🗄️ Redis\n(Queue & Limit)"]
         N8n["⚙️ n8n Workflow\nEngine"]
-        Dashboard["📊 Web Dashboard\n(Express + SQLite)"]
-        Redis["🗄️ Redis\n(Queue & Rate Limit)"]
         Nginx["🛡️ Nginx\n(Reverse Proxy)"]
+        Dashboard["📊 Web Dashboard\n(Express + SQLite)"]
     end
 
     %% Relasi dan Alur Aliran Data
-    Camera -->|1. Simpan foto .jpg| DirCaptures
-    DirCaptures -->|Pemantauan file| Agent
+    Camera -->|1. Simpan .jpg| DirCaptures
+    DirCaptures -->|Pemantauan| Agent
+    Agent -->|Queue Tasks| Redis
     
-    Agent -->|Queue Management| Redis
-    Agent -->|2. Upload Foto Asli| GDriveInput
+    Agent -->|2. Upload Foto| GDriveInput
     Agent -->|3. Trigger Webhook| N8n
     
-    N8n -->|4. Ambil Image URL| GDriveInput
-    N8n -->|5. Request Enhancement| Replicate
-    Replicate -->|6. Return Processed Image| N8n
-    N8n -->|7. Upload Foto Baru| GDriveProcessed
-    N8n -->|8. Push API Update Status| Nginx
+    N8n -->|4. Unduh Foto| GDriveInput
+    N8n -->|5. API Request| Replicate
+    Replicate -->|6. Foto Hasil| N8n
+    N8n -->|7. Upload Foto| GDriveProcessed
+    N8n -->|8. Push Status| Nginx
     
-    Nginx --> Dashboard
-    UserBrowser -->|WebSocket Real-time| Nginx
+    Nginx -->|Data| Dashboard
+    Nginx -->|Live Update| UserBrowser
+    UserBrowser -->|Akses UI| Nginx
 ```
 
 ---
