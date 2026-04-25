@@ -13,7 +13,7 @@
 2. [Yang Dibutuhkan](#2-yang-dibutuhkan)
 3. [Install Dependensi](#3-install-dependensi)
 4. [Setup Google Drive API](#4-setup-google-drive-api)
-5. [Setup Replicate AI API](#5-setup-replicate-ai-api)
+5. [Setup Google Gemini AI](#5-setup-google-gemini-ai)
 6. [Setup Telegram Bot (Opsional)](#6-setup-telegram-bot-opsional)
 7. [Konfigurasi Proyek](#7-konfigurasi-proyek)
 8. [Menjalankan Sistem](#8-menjalankan-sistem)
@@ -47,9 +47,9 @@ Sistem ini adalah **pipeline otomatis** yang memproses foto dari kamera mengguna
       ▼
 ⚙️  n8n Workflow Engine
       │
-      │  (panggil Replicate API)
+      │  (panggil Gemini API)
       ▼
-🤖  Replicate AI (GFPGAN)   ← face enhancement, skin beautify
+🤖  Google Gemini (Nano Banana)   ← high-speed AI enhancement
       │
       │  (upload hasil)
       ▼
@@ -66,7 +66,7 @@ Sistem ini adalah **pipeline otomatis** yang memproses foto dari kamera mengguna
 |---|---|---|
 | Camera Agent | Node.js | Pantau folder, resize, upload ke Drive |
 | n8n | Workflow Engine | Orkestrasi pipeline + panggil AI API |
-| Replicate (GFPGAN) | Cloud AI API | Face enhancement & beautification |
+| Google Gemini | Nano Banana (Flash) | AI enhancement & kreativitas tinggi |
 | Web Dashboard | Express + SQLite | Tampilan galeri foto real-time |
 | Redis | In-memory store | Queue backend + rate limiting |
 | Nginx | Reverse Proxy | Gateway, HTTPS, rate limit |
@@ -86,7 +86,7 @@ Sistem ini adalah **pipeline otomatis** yang memproses foto dari kamera mengguna
 | Akun | Gratis? | Link |
 |---|---|---|
 | Google Cloud (Drive API) | ✅ Gratis | https://console.cloud.google.com |
-| Replicate AI | ✅ Free tier ada | https://replicate.com |
+| Google AI Studio (Gemini) | ✅ Free tier (Free) | https://aistudio.google.com |
 | Telegram (opsional) | ✅ Gratis | https://t.me/BotFather |
 
 ### Software yang Harus Sudah Terinstall
@@ -248,36 +248,23 @@ Catat `client_email` dan `private_key`.
 
 ---
 
-## 5. Setup Replicate AI API
+## 5. Setup Google Gemini (Nano Banana)
 
 > ⏱️ Estimasi waktu: 5 menit
 
-### 5.1 Buat Akun Replicate
+### 5.1 Dapatkan API Key Gemini
 
-1. Buka https://replicate.com
-2. Klik **"Sign up"** → daftar dengan GitHub atau email
-3. Verifikasi email jika diminta
+1. Buka [Google AI Studio](https://aistudio.google.com)
+2. Klik **"Get API key"** di sidebar kiri
+3. Klik **"Create API key in new project"**
+4. Salin API Key yang muncul (biasanya berawalan `AIza...`)
 
-### 5.2 Dapatkan API Token
+### 5.2 Keunggulan Nano Banana
 
-1. Login ke Replicate
-2. Klik foto profil di kanan atas → **"Account settings"**
-3. Pilih tab **"API tokens"**
-4. Klik **"Create token"**
-5. Nama: `photobooth-production`
-6. Klik **"Create token"** → salin token yang muncul
-
-> Token formatnya: `r8_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
-
-### 5.3 Informasi Model AI yang Digunakan
-
-Sistem menggunakan **GFPGAN v1.4** — model untuk:
-- 🧴 Face skin enhancement (menghaluskan kulit)
-- 💡 Face restoration (memperbaiki foto blur/gelap)
-- ✨ Color enhancement
-
-**Harga**: ~$0.0023 per foto (~Rp 37)
-**Waktu proses**: 15–45 detik per foto
+Sistem menggunakan model **Gemini 3 Flash** (dengan kapabilitas **Nano Banana**) untuk:
+- ✨ **High-speed enhancement**: Jauh lebih cepat dibanding Replicate.
+- 🎨 **Creative Control**: Bisa diperintah melalui prompt (misal: "Make this photo look cinematic").
+- 💰 **Cost Effective**: Memiliki tier gratis yang sangat murah hati.
 
 ---
 
@@ -344,8 +331,8 @@ GOOGLE_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\nMIIE...rest of key...\n----
 GOOGLE_DRIVE_INPUT_FOLDER_ID=1aBcDeFgHiJkLmNoPqRsTuVwXyZ
 GOOGLE_DRIVE_PROCESSED_FOLDER_ID=2BcDeFgHiJkLmNoPqRsTuVwXY
 
-# ── Replicate AI ──────────────────────────────────────────────────
-REPLICATE_API_TOKEN=r8_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+# ── Google Gemini ─────────────────────────────────────────────────
+GEMINI_API_KEY=AIza...
 
 # ── Telegram (opsional — kosongkan jika tidak dipakai) ────────────
 TELEGRAM_BOT_TOKEN=123456789:AAFxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -369,7 +356,7 @@ Output yang diharapkan:
 [✓] GOOGLE_PRIVATE_KEY ✓
 [✓] GOOGLE_DRIVE_INPUT_FOLDER_ID ✓
 [✓] GOOGLE_DRIVE_PROCESSED_FOLDER_ID ✓
-[✓] REPLICATE_API_TOKEN ✓
+[✓] GEMINI_API_KEY ✓
 [✓] DASHBOARD_API_TOKEN ✓
 [✓] .env check done
 ```
@@ -475,6 +462,36 @@ http://IP_SERVER:3000
    grep N8N_PASSWORD .env
    ```
 
+### 8.5 Menjalankan Tanpa Docker & Redis (Mode Ringan)
+
+Jika Anda ingin menjalankan sistem langsung di OS (misal di Laptop atau Raspberry Pi) tanpa Docker:
+
+1. **Install Node.js**: Pastikan Node.js v18+ sudah terinstall.
+2. **Setup Dependencies**:
+   ```bash
+   make local-setup
+   ```
+3. **Jalankan Dashboard**:
+   Buka terminal baru:
+   ```bash
+   make local-start-dashboard
+   ```
+4. **Jalankan Camera Agent**:
+   Buka terminal baru:
+   ```bash
+   make local-start-agent
+   ```
+5. **Jalankan n8n**:
+   Sangat direkomendasikan tetap menggunakan n8n Desktop atau install via npm:
+   ```bash
+   npm install n8n -g
+   n8n start
+   ```
+
+> **Catatan**: Dalam mode ini, antrian foto dan pembatasan kecepatan (*rate limiting*) akan disimpan di memori RAM (In-Memory), bukan di Redis. Ini lebih ringan dan cocok untuk penggunaan skala kecil.
+
+---
+
 > ⚠️ Segera ganti password setelah login pertama!
 > Settings → Users → Edit → Change Password
 
@@ -483,7 +500,7 @@ http://IP_SERVER:3000
 1. Di n8n, klik ikon **☰ Menu** (kiri atas)
 2. Pilih **"Workflows"**
 3. Klik tombol **"+"** → **"Import from file"**
-4. Pilih file: `/home/dev/Desktop/photobooth/n8n-workflows/photobooth-main.json`
+4. Pilih file: `/home/dev/Desktop/photobooth/n8n-workflows/photobooth-gemini.json`
 5. Workflow akan terbuka dengan 22 node
 
 ### 9.3 Setup Credentials Google Drive
@@ -507,9 +524,10 @@ http://IP_SERVER:3000
 2. Tambahkan variabel berikut:
 
    | Nama Variabel | Nilai | Cara Dapat |
-   |---|---|---|
-   | `REPLICATE_API_TOKEN` | `r8_xxx...` | Dari replicate.com |
-   | `GOOGLE_PROCESSED_FOLDER_ID` | `2BcD...` | Folder ID Drive PROCESSED |
+|---|---|---|
+| `GEMINI_API_KEY` | `AIza...` | Dari aistudio.google.com |
+| `GEMINI_MODEL` | `gemini-3-flash` | Default |
+| `GOOGLE_PROCESSED_FOLDER_ID` | `2BcD...` | Folder ID Drive PROCESSED |
    | `DASHBOARD_API_URL` | `http://web-dashboard:3000` | URL internal dashboard |
    | `DASHBOARD_API_TOKEN` | `xxx...` | Dari `.env` atau `.secrets.generated` |
    | `TELEGRAM_CHAT_ID` | `123456` | Opsional |
@@ -823,8 +841,8 @@ docker exec photobooth-camera-agent env | grep N8N_WEBHOOK
 ```
 
 **Solusi:**
-1. Verify `REPLICATE_API_TOKEN` valid — coba di https://replicate.com/account
-2. Cek kredit Replicate — akun perlu memiliki saldo/kredit
+1. Verify `GEMINI_API_KEY` valid — coba di https://aistudio.google.com
+2. Cek kuota Gemini — pastikan project aktif dan tidak limit
 3. Cek `directUrl` yang dikirim — URL Drive harus bisa diakses publik
    - Pastikan folder Drive sudah di-share dengan level "Anyone with the link can view"
 4. Timeout: GFPGAN kadang memerlukan >45 detik di server ramai — workflow sudah handle dengan 2x polling
@@ -898,20 +916,19 @@ docker compose restart redis
 
 **A**: Tidak sepenuhnya. Komponen yang butuh internet:
 - Upload ke **Google Drive** → butuh internet
-- **Replicate API** → butuh internet (AI processing di cloud)
+- **Google Gemini API** → butuh internet (AI processing di cloud)
 
 Komponen yang bisa offline: Camera Agent (deteksi awal), Dashboard (tampilan lokal), Redis, n8n (tapi tidak bisa panggil API)
 
 ---
 
-### Q: Berapa biaya Replicate per event photobooth?
+### Q: Berapa biaya Google Gemini per event photobooth?
 
-**A**: GFPGAN di Replicate:
-- Per prediksi: ~$0.0023 USD (~Rp 37)
-- 100 foto = ~$0.23 USD (~Rp 3.700)
-- 1.000 foto = ~$2.30 USD (~Rp 37.000)
+**A**: Gemini 3 Flash (Nano Banana):
+- **Free Tier**: Gratis (dengan rate limit tertentu).
+- **Pay-as-you-go**: Sangat murah, jauh lebih hemat dibanding Replicate.
 
-> Replicate memberikan $5 kredit gratis untuk akun baru.
+> Google AI Studio memberikan kuota gratis yang sangat besar untuk testing.
 
 ---
 
@@ -939,18 +956,12 @@ done
 
 ---
 
-### Q: Bisa ganti model AI selain GFPGAN?
+### Q: Bisa ganti perintah (prompt) AI?
 
-**A**: Ya! Edit di n8n workflow, node **"🔧 Siapkan Input AI"**, ubah `replicateModel`:
-
-| Model | Kegunaan | Version ID |
-|---|---|---|
-| **GFPGAN** (default) | Face enhancement | `9283608cc6b7...` |
-| **Real-ESRGAN** | Upscale 4x gambar | `42fed1c4974146d4...` |
-| **CodeFormer** | Face restoration lebih kuat | `7de2ea26c616...` |
-| **BRIA Background Removal** | Hapus background | (lihat replicate.com) |
-
-List model lengkap: https://replicate.com/explore
+**A**: Ya! Di n8n, Anda bisa mengubah prompt di node **"🤖 Gemini Nano Banana"**. Misalnya ganti menjadi:
+- *"Make this photo look like a 1950s vintage film"*
+- *"Convert this to a high-quality 3D Disney-style character"*
+- *"Enhance the face and add a festive Christmas background"*
 
 ---
 
@@ -1034,7 +1045,7 @@ make update          # Pull + rebuild + restart
 | n8n | http://localhost:5678 |
 | Camera Agent Health | http://localhost:3001/health |
 | Google Cloud Console | https://console.cloud.google.com |
-| Replicate | https://replicate.com |
+| Google AI Studio | https://aistudio.google.com |
 | n8n Docs | https://docs.n8n.io |
 
 ---

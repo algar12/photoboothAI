@@ -1,0 +1,263 @@
+{
+  "name": "AI Photobooth - Gemini Nano Banana Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "photobooth-trigger",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "📸 Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        300
+      ],
+      "webhookId": "photobooth-gemini-webhook"
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "name": "={{ $node['📸 Webhook Trigger'].json.body.fileName }}",
+        "driveId": {
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "value": "={{ $node['📸 Webhook Trigger'].json.body.config.inputFolderId }}",
+          "mode": "id"
+        },
+        "binaryData": true,
+        "inputDataFieldName": "data",
+        "options": {
+          "simplifyOutput": true
+        }
+      },
+      "id": "upload-input",
+      "name": "☁️ Upload ke Drive INPUT",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        380,
+        300
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-creds",
+          "name": "Google Drive OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $node['📸 Webhook Trigger'].json.body || {};\nconst newFile = $node['☁️ Upload ke Drive INPUT'].json;\n\nconst processingId = `proc_gemini_${Date.now()}_${Math.random().toString(36).substr(2,6)}`;\n\nreturn [{\n  json: {\n    ...body,\n    fileId: newFile.id,\n    processingId,\n    status: 'processing',\n    receivedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "prepare-payload",
+      "name": "✅ Prepare Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'accepted', processingId: $json.processingId, engine: 'gemini-nano-banana' }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "webhook-response",
+      "name": "⚡ Balas 202 Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        820,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $node['📸 Webhook Trigger'].json.body.config.geminiModel || 'gemini-3-flash' }}:generateContent?key={{ $node['📸 Webhook Trigger'].json.body.config.geminiApiKey }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\":[\n      {\"text\": \"Enhance this photo. Make it look professional, sharpen the face details, and improve colors. Return ONLY the enhanced image data.\"},\n      {\n        \"inline_data\": {\n          \"mime_type\": \"image/jpeg\",\n          \"data\": \"{{ $node['📸 Webhook Trigger'].binary.data.data }}\"\n        }\n      }\n    ]\n  }],\n  \"generationConfig\": {\n    \"response_mime_type\": \"image/jpeg\"\n  }\n}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "gemini-ai-process",
+      "name": "🤖 Gemini Nano Banana",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        820,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract base64 from Gemini response and convert to binary\nconst response = $input.first().json;\nif (!response.candidates || !response.candidates[0].content.parts[0].inline_data) {\n  throw new Error('Gemini failed to return image data');\n}\n\nconst base64Data = response.candidates[0].content.parts[0].inline_data.data;\nconst binaryData = Buffer.from(base64Data, 'base64');\n\nreturn [{\n  json: $node['✅ Prepare Payload'].json,\n  binary: {\n    data: {\n      data: base64Data,\n      mimeType: 'image/jpeg',\n      fileName: $node['✅ Prepare Payload'].json.fileName.replace(/\\.[^.]+$/, '_enhanced.jpg')\n    }\n  }\n}];"
+      },
+      "id": "extract-gemini-output",
+      "name": "🔗 Extract Gemini Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "name": "={{ $json.fileName.replace(/\\.[^.]+$/, '_enhanced.jpg') }}",
+        "driveId": {
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "value": "={{ $node['✅ Prepare Payload'].json.config.processedFolderId }}",
+          "mode": "id"
+        },
+        "binaryData": true,
+        "inputDataFieldName": "data",
+        "options": {
+          "simplifyOutput": true
+        }
+      },
+      "id": "upload-processed",
+      "name": "☁️ Upload ke Drive PROCESSED",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1260,
+        400
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-creds",
+          "name": "Google Drive OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $node['✅ Prepare Payload'].json.config.dashboardUrl || 'http://localhost:3000' }}/api/photos/complete",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $node['✅ Prepare Payload'].json.config.dashboardApiToken }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  processingId: $node['✅ Prepare Payload'].json.processingId,\n  originalFileId: $node['✅ Prepare Payload'].json.fileId,\n  processedFileId: $json.id,\n  fileName: $json.name,\n  webViewLink: $json.webViewLink,\n  directUrl: 'https://drive.google.com/uc?export=view&id=' + $json.id,\n  status: 'completed',\n  event: $node['✅ Prepare Payload'].json.metadata?.eventName || 'photobooth',\n  completedAt: new Date().toISOString(),\n  aiEngine: 'gemini-nano-banana'\n}) }}"
+      },
+      "id": "notify-dashboard",
+      "name": "📊 Notif Dashboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "📸 Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "☁️ Upload ke Drive INPUT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "☁️ Upload ke Drive INPUT": {
+      "main": [
+        [
+          {
+            "node": "✅ Prepare Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "✅ Prepare Payload": {
+      "main": [
+        [
+          {
+            "node": "⚡ Balas 202 Accepted",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "🤖 Gemini Nano Banana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🤖 Gemini Nano Banana": {
+      "main": [
+        [
+          {
+            "node": "🔗 Extract Gemini Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔗 Extract Gemini Output": {
+      "main": [
+        [
+          {
+            "node": "☁️ Upload ke Drive PROCESSED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "☁️ Upload ke Drive PROCESSED": {
+      "main": [
+        [
+          {
+            "node": "📊 Notif Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

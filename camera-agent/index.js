@@ -20,7 +20,7 @@ const http = require('http');
 
 const { setupLogger } = require('./lib/logger');
 const { PhotoQueue } = require('./lib/queue');
-const { DriveUploader } = require('./lib/drive');
+const { DriveUploader} = require('./lib/drive');
 const { ImageProcessor } = require('./lib/imageProcessor');
 const { FileWatcher } = require('./lib/watcher');
 const { WebhookNotifier } = require('./lib/webhook');
@@ -100,6 +100,14 @@ async function processPhoto(filePath) {
       fileName: newName,
       originalName,
       uploadedAt: new Date().toISOString(),
+      config: {
+        inputFolderId: process.env.GOOGLE_DRIVE_FOLDER_ID,
+        processedFolderId: process.env.GOOGLE_DRIVE_PROCESSED_FOLDER_ID,
+        geminiApiKey: process.env.GEMINI_API_KEY,
+        geminiModel: process.env.GEMINI_MODEL,
+        dashboardUrl: process.env.DASHBOARD_API_URL,
+        dashboardApiToken: process.env.DASHBOARD_API_TOKEN
+      },
       metadata: {
         size: fs.statSync(processedPath).size,
         extension: ext,

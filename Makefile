@@ -55,6 +55,29 @@ restart-dashboard: ## 🔄 Restart hanya web dashboard
 restart-n8n: ## 🔄 Restart hanya n8n
 	@docker compose restart n8n
 
+# ── Local Execution (No Docker/Redis) ─────────────────────────────
+local-setup: ## 🛠️  Install dependencies secara lokal (npm install)
+	@echo "$(CYAN)Installing local dependencies...$(RESET)"
+	@cd camera-agent && npm install
+	@cd web-dashboard && npm install
+	@echo "$(GREEN)✓ Local dependencies installed$(RESET)"
+
+local-start-agent: ## 🚀 Jalankan camera-agent secara lokal
+	@echo "$(GREEN)Starting camera-agent locally...$(RESET)"
+	@cd camera-agent && npm run start
+
+local-start-dashboard: ## 🚀 Jalankan web-dashboard secara lokal
+	@echo "$(GREEN)Starting web-dashboard locally...$(RESET)"
+	@cd web-dashboard && npm run start
+
+local-n8n: ## 🚀 Petunjuk menjalankan n8n secara lokal
+	@echo ""
+	@echo "$(YELLOW)Untuk menjalankan n8n tanpa Docker:$(RESET)"
+	@echo "1. Install n8n: $(CYAN)npm install n8n -g$(RESET)"
+	@echo "2. Set environment variables (lihat .env)"
+	@echo "3. Jalankan: $(CYAN)n8n start$(RESET)"
+	@echo ""
+
 # ── Build ─────────────────────────────────────────────────────────
 build: ## 🏗️  Build semua Docker image
 	@echo "$(CYAN)Building Docker images...$(RESET)"
@@ -202,7 +225,7 @@ check-env: ## ✅ Verifikasi file .env ada dan field wajib terisi
 	   echo "$(YELLOW)⚠️  File .env tidak ditemukan. Jalankan: make setup$(RESET)"; \
 	   exit 1; \
 	 fi
-	@for var in GOOGLE_CLIENT_EMAIL GOOGLE_PRIVATE_KEY REPLICATE_API_TOKEN \
+	@for var in GOOGLE_CLIENT_EMAIL GOOGLE_PRIVATE_KEY GEMINI_API_KEY \
 	            DASHBOARD_API_TOKEN N8N_ENCRYPTION_KEY REDIS_PASSWORD; do \
 	   val=$$(grep "^$$var=" .env | cut -d= -f2- | tr -d '"'); \
 	   if [ -z "$$val" ]; then \

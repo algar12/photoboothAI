@@ -105,8 +105,8 @@ echo "     GOOGLE_PRIVATE_KEY      = private key dari file JSON"
 echo "     GOOGLE_DRIVE_INPUT_FOLDER_ID     = ID folder INPUT Drive"
 echo "     GOOGLE_DRIVE_PROCESSED_FOLDER_ID = ID folder PROCESSED Drive"
 echo ""
-echo -e "  ${BOLD}2. Replicate API (untuk AI):${NC}"
-echo "     REPLICATE_API_TOKEN = token dari https://replicate.com/account"
+echo -e "  ${BOLD}2. Google Gemini AI (Nano Banana):${NC}"
+echo "     GEMINI_API_KEY = token dari https://aistudio.google.com"
 echo ""
 echo -e "  ${BOLD}3. Telegram (opsional):${NC}"
 echo "     TELEGRAM_BOT_TOKEN = token dari @BotFather"
@@ -192,7 +192,7 @@ echo ""
 info "Validating required configuration..."
 MISSING=0
 for var in GOOGLE_CLIENT_EMAIL GOOGLE_PRIVATE_KEY GOOGLE_DRIVE_INPUT_FOLDER_ID \
-           GOOGLE_DRIVE_PROCESSED_FOLDER_ID REPLICATE_API_TOKEN DASHBOARD_API_TOKEN; do
+           GOOGLE_DRIVE_PROCESSED_FOLDER_ID GEMINI_API_KEY DASHBOARD_API_TOKEN; do
   val=$(grep "^${var}=" .env 2>/dev/null | cut -d= -f2- | tr -d '"' | xargs)
   if [ -z "$val" ] || [[ "$val" == *"your-"* ]] || [[ "$val" == *"xxx"* ]]; then
     warn "⚠️  Belum diisi: $var"

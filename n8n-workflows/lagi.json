@@ -1,0 +1,94 @@
+{
+  "name": "AI Photobooth - 100% GRATIS (Gemini 1.5 Flash)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "photobooth-trigger",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "📸 Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [160, 300],
+      "webhookId": "photobooth-free-webhook"
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "name": "={{ $node['📸 Webhook Trigger'].json.body.fileName }}",
+        "driveId": { "value": "My Drive", "mode": "list" },
+        "folderId": { "value": "={{ $node['📸 Webhook Trigger'].json.body.config.inputFolderId }}", "mode": "id" },
+        "binaryData": true,
+        "inputDataFieldName": "data",
+        "options": { "simplifyOutput": true }
+      },
+      "id": "upload-input",
+      "name": "☁️ Upload ke Drive INPUT",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [380, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $node['📸 Webhook Trigger'].json.body || {};\nconst newFile = $node['☁️ Upload ke Drive INPUT'].json;\nreturn [{\n  json: { ...body, fileId: newFile.id, processingId: `free_${Date.now()}` },\n  binary: $node['📸 Webhook Trigger'].binary\n}];"
+      },
+      "id": "prepare-payload",
+      "name": "✅ Prepare Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [600, 300]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gemini-1.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "Professional photo enhancement: Sharpen details, optimize lighting, and make colors vibrant. Return only the image.",
+              "imageFieldName": "data"
+            }
+          ]
+        }
+      },
+      "id": "gemini-free-node",
+      "name": "🤖 Gemini 1.5 Flash (GRATIS)",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [820, 300],
+      "credentials": {
+        "googlePalmApi": { "id": "isi_id_kredensial_anda", "name": "Google Gemini API Account" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "name": "={{ $node['✅ Prepare Payload'].json.fileName.replace(/\\.[^.]+$/, '_enhanced.jpg') }}",
+        "driveId": { "value": "My Drive", "mode": "list" },
+        "folderId": { "value": "={{ $node['✅ Prepare Payload'].json.config.processedFolderId }}", "mode": "id" },
+        "binaryData": true,
+        "inputDataFieldName": "data",
+        "options": { "simplifyOutput": true }
+      },
+      "id": "upload-processed",
+      "name": "☁️ Upload ke Drive PROCESSED",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1040, 300]
+    }
+  ],
+  "connections": {
+    "📸 Webhook Trigger": { "main": [[{ "node": "☁️ Upload ke Drive INPUT", "type": "main", "index": 0 }]] },
+    "☁️ Upload ke Drive INPUT": { "main": [[{ "node": "✅ Prepare Payload", "type": "main", "index": 0 }]] },
+    "✅ Prepare Payload": { "main": [[{ "node": "🤖 Gemini 1.5 Flash (GRATIS)", "type": "main", "index": 0 }]] },
+    "🤖 Gemini 1.5 Flash (GRATIS)": { "main": [[{ "node": "☁️ Upload ke Drive PROCESSED", "type": "main", "index": 0 }]] }
+  }
+}
